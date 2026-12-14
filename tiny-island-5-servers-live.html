@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tiny Island 3D — 5 Servers (Live Counts)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; background: #0b192c; font-family: system-ui, sans-serif; color: #fff; }
+    #hud {
+      position: fixed; top: 16px; left: 16px; z-index: 10;
+      background: rgba(10, 20, 35, 0.85); padding: 12px 16px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.16); line-height: 1.55; font-size: 13.5px;
+      max-width: 440px;
+    }
+    .servers { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+    .srv-btn {
+      background: #1e293b; color: #fff; border: 1px solid #475569;
+      padding: 4px 9px; border-radius: 6px; cursor: pointer; font-weight: 600;
+      font-size: 12.5px; transition: background 0.15s, border-color 0.15s;
+    }
+    .srv-btn:hover { background: #334155; }
+    .srv-btn.active { background: #0ea5e9; border-color: #38bdf8; color: #082f49; }
+    .srv-btn.has-players:not(.active) { border-color: #10b981; }
+    .row { display: flex; gap: 6px; margin: 5px 0; align-items: center; flex-wrap: wrap; }
+    input[type="text"], select {
+      background: #0f172a; color: #fff; border: 1px solid #475569;
+      padding: 4px 8px; border-radius: 6px; font-size: 12.5px;
+    }
+    input[type="text"] { width: 96px; }
+    input[type="color"] {
+      width: 26px; height: 24px; border: 1px solid #475569; border-radius: 6px;
+      background: #0f172a; cursor: pointer; padding: 1px;
+    }
+    .swatch {
+      width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.5);
+      cursor: pointer; display: inline-block;
+    }
+    .btn {
+      background: #334155; color: #fff; border: none;
+      padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600;
+    }
+    .btn:hover { background: #475569; }
+    .btn.voice-on { background: #10b981; color: #052e16; }
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 8px; height: 8px;
+      margin: -4px 0 0 -4px; border-radius: 50%; background: rgba(255,255,255,0.85);
+      pointer-events: none; z-index: 10;
+    }
+    #banner {
+      position: fixed; top: 16px; right: 16px;
+      background: rgba(16, 185, 129, 0.92); color: #052e16; font-weight: 700;
+      padding: 10px 18px; border-radius: 999px; display: none; z-index: 10;
+    }
+    #chatBox {
+      position: fixed; bottom: 16px; left: 16px; z-index: 10;
+      width: 340px; background: rgba(10, 20, 35, 0.85);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 10px;
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #chatMessages {
+      height: 135px; overflow-y: auto; font-size: 13px; line-height: 1.45;
+      display: flex; flex-direction: column; gap: 4px; padding-right: 4px;
+    }
+    .chat-line { word-break: break-word; }
+    .chat-sys { color: #94a3b8; font-style: italic; }
+    #chatForm { display: flex; gap: 6px; }
+    #chatInput {
+      flex: 1; width: auto; background: #0f172a; color: #fff;
+      border: 1px solid #475569; padding: 6px 8px; border-radius: 6px; font-size: 13px;
+    }
+  </style>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div id="hud">
+    <div><strong>Tiny Island 3D</strong> · <span id="status">Starting...</span></div>
+    <div class="row">
+      <span>Name:</span>
+      <input type="text" id="playerName" maxlength="14" />
+      <span>Skin:</span>
+      <select id="skinSelect" title="Skin Tone">
+        <option value="#f9d5b8">Fair</option>
+        <option value="#eab991" selected>Warm</option>
+        <option value="#c98b5b">Tan</option>
+        <option value="#8d5524">Brown</option>
+        <option value="#523218">Deep</option>
+      </select>
+      <span>Hair:</span>
+      <select id="hairSelect" title="Hair Style">
+        <option value="short">Short</option>
+        <option value="wavy">Wavy</option>
+        <option value="bun">Bun</option>
+        <option value="hat">Sun Hat</option>
+      </select>
+    </div>
+    <div class="row">
+      <span>Shirt:</span>
+      <input type="color" id="shirtColor" value="#ef4444" title="Pick Custom Shirt Color" />
+      <span class="swatch" data-color="#ef4444" style="background:#ef4444" title="Red"></span>
+      <span class="swatch" data-color="#3b82f6" style="background:#3b82f6" title="Blue"></span>
+      <span class="swatch" data-color="#10b981" style="background:#10b981" title="Emerald"></span>
+      <span class="swatch" data-color="#f59e0b" style="background:#f59e0b" title="Gold"></span>
+      <span class="swatch" data-color="#a855f7" style="background:#a855f7" title="Purple"></span>
+      <span class="swatch" data-color="#f8fafc" style="background:#f8fafc" title="White"></span>
+      <span class="swatch" data-color="#1e293b" style="background:#1e293b" title="Charcoal"></span>
+      <button class="btn" id="micBtn" title="Toggle Voice Chat">Mic: Off</button>
+    </div>
+    <div class="servers">
+      <span>Server:</span>
+      <button class="srv-btn active" data-srv="1">1 (<span id="srvCount-1">1</span>)</button>
+      <button class="srv-btn" data-srv="2">2 (<span id="srvCount-2">0</span>)</button>
+      <button class="srv-btn" data-srv="3">3 (<span id="srvCount-3">0</span>)</button>
+      <button class="srv-btn" data-srv="4">4 (<span id="srvCount-4">0</span>)</button>
+      <button class="srv-btn" data-srv="5">5 (<span id="srvCount-5">0</span>)</button>
+    </div>
+    <div>Crystals: <span id="score">0</span> / 5 <button class="btn" id="resetBtn">Reset</button> · <b>V</b>: Cam (<span id="camMode">3rd</span>) · <b>Enter</b>: Chat</div>
+  </div>
+
+  <div id="chatBox">
+    <div id="chatMessages"></div>
+    <form id="chatForm">
+      <input type="text" id="chatInput" placeholder="Press Enter to talk to friends..." maxlength="140" />
+      <button class="btn" type="submit">Send</button>
+    </form>
+  </div>
+
+  <div id="audioContainer" style="display:none;"></div>
+  <div id="crosshair"></div>
+  <div id="banner">All crystals collected! Island beacon lit.</div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const ALLOWED_SERVERS = ['1', '2', '3', '4', '5'];
+
+    const nameInput = document.getElementById('playerName');
+    const shirtColorInput = document.getElementById('shirtColor');
+    const skinSelect = document.getElementById('skinSelect');
+    const hairSelect = document.getElementById('hairSelect');
+
+    const starterPalette = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#ec4899'];
+    shirtColorInput.value = starterPalette[Math.floor(Math.random() * starterPalette.length)];
+    nameInput.value = 'Player-' + Math.floor(100 + Math.random() * 900);
+
+    function hexToNum(hexStr, fallback = 0x3b82f6) {
+      return parseInt(String(hexStr || '').replace('#', ''), 16) || fallback;
+    }
+    function getMyName() {
+      return (nameInput.value || '').trim().slice(0, 14) || 'Player';
+    }
+    function getMyShirtNum() {
+      return hexToNum(shirtColorInput.value, 0x3b82f6);
+    }
+    function getMySkinNum() {
+      return hexToNum(skinSelect.value, 0xeab991);
+    }
+
+    const chatMessages = document.getElementById('chatMessages');
+    const chatInput = document.getElementById('chatInput');
+    function addChatMessage(sender, text, colorHex = null, isSys = false) {
+      const div = document.createElement('div');
+      div.className = isSys ? 'chat-line chat-sys' : 'chat-line';
+      if (isSys) {
+        div.textContent = text;
+      } else {
+        const strong = document.createElement('strong');
+        strong.textContent = sender + ': ';
+        if (colorHex !== null) {
+          strong.style.color = '#' + Number(colorHex).toString(16).padStart(6, '0');
+        }
+        div.appendChild(strong);
+        div.appendChild(document.createTextNode(text));
+      }
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.FogExp2(0x87ceeb, 0.012);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x2b5876, 1.05));
+    const sun = new THREE.DirectionalLight(0xfff5d6, 1.5);
+    sun.position.set(18, 28, 12);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(300, 300),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.25, metalness: 0.2 })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = -0.5;
+    scene.add(water);
+
+    const islandRadius = 14;
+    const sand = new THREE.Mesh(
+      new THREE.CylinderGeometry(islandRadius, islandRadius * 0.65, 2.2, 32),
+      new THREE.MeshStandardMaterial({ color: 0xf3d59b, roughness: 0.9 })
+    );
+    sand.position.y = -0.3;
+    sand.receiveShadow = true;
+    scene.add(sand);
+
+    const grass = new THREE.Mesh(
+      new THREE.CylinderGeometry(islandRadius * 0.78, islandRadius * 0.92, 0.6, 28),
+      new THREE.MeshStandardMaterial({ color: 0x3fa34d, roughness: 0.85 })
+    );
+    grass.position.y = 0.85;
+    grass.receiveShadow = true;
+    scene.add(grass);
+
+    function addTree(x, z) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.32, 1.8, 7),
+        new THREE.MeshStandardMaterial({ color: 0x7c4a2d })
+      );
+      trunk.position.y = 0.9;
+      trunk.castShadow = true;
+      const leaves = new THREE.Mesh(
+        new THREE.ConeGeometry(1.35, 3.0, 7),
+        new THREE.MeshStandardMaterial({ color: 0x228b22 })
+      );
+      leaves.position.y = 3.0;
+      leaves.castShadow = true;
+      g.add(trunk, leaves);
+      g.position.set(x, 1.0, z);
+      scene.add(g);
+    }
+    [[-5, -4], [6, -5], [-7, 4], [4, 7]].forEach(([x, z]) => addTree(x, z));
+
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.7, 3.2, 10),
+      new THREE.MeshStandardMaterial({ color: 0x475569, emissive: 0x000000 })
+    );
+    beacon.position.set(0, 2.4, 0);
+    beacon.castShadow = true;
+    scene.add(beacon);
+
+    function makeLabelSprite(nameText, bubbleText = '') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (bubbleText) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.beginPath();
+        ctx.roundRect(24, 12, 464, 76, 20);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 28px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const clipped = bubbleText.length > 28 ? bubbleText.slice(0, 27) + '…' : bubbleText;
+        ctx.fillText(clipped, 256, 50);
+      }
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(126, 104, 260, 52, 14);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 26px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(nameText, 256, 130);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(2.8, 1.05, 1);
+      sprite.position.y = 2.65;
+      return sprite;
+    }
+
+    function createHumanAvatar(shirtHex, skinHex = 0xeab991, labelName = 'Player', hairStyle = 'short') {
+      const group = new THREE.Group();
+      const rig = new THREE.Group();
+      group.add(rig);
+
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.62 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.68 });
+      const jeansMat = new THREE.MeshStandardMaterial({ color: 0x2c4268, roughness: 0.82 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+      const soleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: 0.85 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35 });
+      const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 });
+      const lipMat = new THREE.MeshStandardMaterial({ color: 0xc26d61, roughness: 0.6 });
+
+      const hips = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.14, 8, 14), jeansMat);
+      hips.rotation.z = Math.PI / 2;
+      hips.scale.set(1, 1, 0.72);
+      hips.position.y = 0.84;
+      hips.castShadow = true;
+      rig.add(hips);
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.52, 16), shirtMat);
+      torso.scale.set(1.05, 1, 0.68);
+      torso.position.y = 1.14;
+      torso.castShadow = true;
+      rig.add(torso);
+
+      const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.16, 8, 14), shirtMat);
+      chest.rotation.z = Math.PI / 2;
+      chest.scale.set(1, 1, 0.72);
+      chest.position.y = 1.32;
+      chest.castShadow = true;
+      rig.add(chest);
+
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.095, 0.02, 8, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 })
+      );
+      collar.rotation.x = Math.PI / 2 + 0.15;
+      collar.position.set(0, 1.41, 0.01);
+      rig.add(collar);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.14, 12), skinMat);
+      neck.position.y = 1.46;
+      neck.castShadow = true;
+      rig.add(neck);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.67, 0);
+      rig.add(headGroup);
+
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.185, 20, 16), skinMat);
+      cranium.scale.set(0.92, 1.08, 0.98);
+      cranium.castShadow = true;
+      headGroup.add(cranium);
+
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.06, 8), skinMat);
+      nose.rotation.x = Math.PI / 2.4;
+      nose.position.set(0, -0.01, 0.185);
+      headGroup.add(nose);
+
+      [-0.17, 0.17].forEach((ex) => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), skinMat);
+        ear.scale.set(0.55, 1.1, 0.8);
+        ear.position.set(ex, -0.01, -0.01);
+        headGroup.add(ear);
+      });
+
+      [-0.062, 0.062].forEach((ex) => {
+        const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 10), eyeWhiteMat);
+        sclera.scale.set(1.15, 0.85, 0.5);
+        sclera.position.set(ex, 0.025, 0.165);
+
+        const iris = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), darkMat);
+        iris.position.set(ex, 0.025, 0.176);
+
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.012, 0.015), hairMat);
+        brow.position.set(ex, 0.062, 0.172);
+        brow.rotation.z = ex < 0 ? 0.08 : -0.08;
+
+        headGroup.add(sclera, iris, brow);
+      });
+
+      const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.045, 6, 8), lipMat);
+      mouth.rotation.z = Math.PI / 2;
+      mouth.position.set(0, -0.075, 0.168);
+      headGroup.add(mouth);
+
+      const hairGroup = new THREE.Group();
+      headGroup.add(hairGroup);
+
+      function buildHair(style) {
+        while (hairGroup.children.length) hairGroup.remove(hairGroup.children[0]);
+        if (style === 'short') {
+          const cap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.193, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+            hairMat
+          );
+          cap.scale.set(0.94, 1.06, 1.0);
+          cap.rotation.x = -0.18;
+          cap.position.set(0, 0.01, -0.01);
+          hairGroup.add(cap);
+        } else if (style === 'wavy') {
+          const cap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.198, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.68),
+            hairMat
+          );
+          cap.scale.set(0.98, 1.08, 1.04);
+          cap.rotation.x = -0.22;
+          const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.14, 8, 12), hairMat);
+          backHair.position.set(0, -0.07, -0.13);
+          hairGroup.add(cap, backHair);
+        } else if (style === 'bun') {
+          const cap = new THREE.Mesh(
+            new THREE.SphereGeometry(0.192, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+            hairMat
+          );
+          cap.scale.set(0.93, 1.05, 0.99);
+          cap.rotation.x = -0.15;
+          const bun = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), hairMat);
+          bun.position.set(0, 0.18, -0.12);
+          hairGroup.add(cap, bun);
+        } else if (style === 'hat') {
+          const brim = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.32, 0.34, 0.025, 20),
+            new THREE.MeshStandardMaterial({ color: 0xd6b483, roughness: 0.85 })
+          );
+          brim.position.y = 0.12;
+          const crown = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.19, 0.13, 18),
+            new THREE.MeshStandardMaterial({ color: 0xe3c396, roughness: 0.85 })
+          );
+          crown.position.y = 0.19;
+          const ribbon = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.186, 0.191, 0.03, 18),
+            shirtMat
+          );
+          ribbon.position.y = 0.14;
+          hairGroup.add(brim, crown, ribbon);
+        }
+      }
+      buildHair(hairStyle);
+
+      function makeArm(side) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.27, 1.34, 0);
+
+        const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.13, 8, 12), shirtMat);
+        sleeve.position.y = -0.08;
+        sleeve.castShadow = true;
+
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.32, 8, 12), skinMat);
+        arm.position.y = -0.28;
+        arm.castShadow = true;
+
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), skinMat);
+        hand.scale.set(0.85, 1.15, 0.95);
+        hand.position.y = -0.48;
+        hand.castShadow = true;
+
+        pivot.add(sleeve, arm, hand);
+        rig.add(pivot);
+        return pivot;
+      }
+      const leftArm = makeArm(-1);
+      const rightArm = makeArm(1);
+
+      function makeLeg(side) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.11, 0.82, 0);
+
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.28, 8, 12), jeansMat);
+        thigh.position.y = -0.18;
+        thigh.castShadow = true;
+
+        const calf = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.28, 8, 12), jeansMat);
+        calf.position.y = -0.48;
+        calf.castShadow = true;
+
+        const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.12, 8, 10), shoeMat);
+        shoe.rotation.x = Math.PI / 2;
+        shoe.position.set(0, -0.68, 0.045);
+        shoe.castShadow = true;
+
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.23), soleMat);
+        sole.position.set(0, -0.73, 0.045);
+
+        pivot.add(thigh, calf, shoe, sole);
+        rig.add(pivot);
+        return pivot;
+      }
+      const leftLeg = makeLeg(-1);
+      const rightLeg = makeLeg(1);
+
+      const label = makeLabelSprite(labelName);
+      group.add(label);
+
+      return {
+        group,
+        rig,
+        headGroup,
+        leftArm,
+        rightArm,
+        leftLeg,
+        rightLeg,
+        shirtMat,
+        skinMat,
+        label,
+        currentName: labelName,
+        currentShirt: shirtHex,
+        currentSkin: skinHex,
+        currentHair: hairStyle,
+        walkPhase: 0,
+        bubbleText: '',
+        bubbleTimer: null,
+        setAppearance(shirt, skin, hair) {
+          if (shirt !== undefined && shirt !== this.currentShirt) {
+            this.currentShirt = shirt;
+            this.shirtMat.color.setHex(shirt);
+          }
+          if (skin !== undefined && skin !== this.currentSkin) {
+            this.currentSkin = skin;
+            this.skinMat.color.setHex(skin);
+          }
+          if (hair !== undefined && hair !== this.currentHair) {
+            this.currentHair = hair;
+            buildHair(hair);
+          }
+        },
+        updateLimbs(dt, speed, grounded) {
+          if (!grounded) {
+            this.leftArm.rotation.x = THREE.MathUtils.lerp(this.leftArm.rotation.x, -2.1, 10 * dt);
+            this.rightArm.rotation.x = THREE.MathUtils.lerp(this.rightArm.rotation.x, -2.1, 10 * dt);
+            this.leftLeg.rotation.x = THREE.MathUtils.lerp(this.leftLeg.rotation.x, 0.4, 10 * dt);
+            this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, -0.35, 10 * dt);
+            return;
+          }
+          if (speed > 0.15) {
+            this.walkPhase += dt * Math.min(speed * 2.1, 14);
+            const swing = Math.sin(this.walkPhase) * 0.68;
+            this.leftLeg.rotation.x = swing;
+            this.rightLeg.rotation.x = -swing;
+            this.leftArm.rotation.x = -swing * 0.75;
+            this.rightArm.rotation.x = swing * 0.75;
+            this.rig.position.y = Math.abs(Math.cos(this.walkPhase)) * 0.045;
+          } else {
+            this.walkPhase += dt * 2.0;
+            const breathe = Math.sin(this.walkPhase) * 0.035;
+            this.leftLeg.rotation.x = THREE.MathUtils.lerp(this.leftLeg.rotation.x, 0, 10 * dt);
+            this.rightLeg.rotation.x = THREE.MathUtils.lerp(this.rightLeg.rotation.x, 0, 10 * dt);
+            this.leftArm.rotation.x = breathe;
+            this.rightArm.rotation.x = -breathe;
+            this.rig.position.y = THREE.MathUtils.lerp(this.rig.position.y, 0, 10 * dt);
+          }
+        },
+        setLabel(name, bubble = null) {
+          this.currentName = name;
+          if (bubble !== null) this.bubbleText = bubble;
+          this.group.remove(this.label);
+          this.label.material.map.dispose();
+          this.label.material.dispose();
+          this.label = makeLabelSprite(this.currentName, this.bubbleText);
+          this.group.add(this.label);
+        },
+        showSpeech(text) {
+          clearTimeout(this.bubbleTimer);
+          this.setLabel(this.currentName, text);
+          this.bubbleTimer = setTimeout(() => {
+            this.setLabel(this.currentName, '');
+          }, 5000);
+        }
+      };
+    }
+
+    const localAvatar = createHumanAvatar(getMyShirtNum(), getMySkinNum(), getMyName(), hairSelect.value);
+    localAvatar.label.visible = false;
+    const player = localAvatar.group;
+    player.position.set(0, 1.2, 8);
+    scene.add(player);
+
+    function refreshLocalAppearance() {
+      localAvatar.setAppearance(getMyShirtNum(), getMySkinNum(), hairSelect.value);
+    }
+    nameInput.addEventListener('change', () => localAvatar.setLabel(getMyName()));
+    shirtColorInput.addEventListener('input', refreshLocalAppearance);
+    skinSelect.addEventListener('change', refreshLocalAppearance);
+    hairSelect.addEventListener('change', refreshLocalAppearance);
+
+    document.querySelectorAll('.swatch').forEach((sw) => {
+      sw.addEventListener('click', (e) => {
+        e.stopPropagation();
+        shirtColorInput.value = sw.dataset.color;
+        refreshLocalAppearance();
+      });
+    });
+
+    const remotePlayers = new Map();
+    const serverCounts = { '1': 1, '2': 0, '3': 0, '4': 0, '5': 0 };
+
+    function renderServerCounts() {
+      serverCounts[currentServer] = remotePlayers.size + 1;
+      for (const srv of ALLOWED_SERVERS) {
+        const count = serverCounts[srv] || 0;
+        const span = document.getElementById(`srvCount-${srv}`);
+        const btn = document.querySelector(`.srv-btn[data-srv="${srv}"]`);
+        if (span) span.textContent = String(count);
+        if (btn) btn.classList.toggle('has-players', count > 0);
+      }
+    }
+
+    function clearRemotePlayers() {
+      for (const [, p] of remotePlayers) scene.remove(p.group);
+      remotePlayers.clear();
+      renderServerCounts();
+    }
+
+    function upsertRemotePlayer(data) {
+      if (!data || data.id === myId) return;
+      let entry = remotePlayers.get(data.id);
+      if (!entry) {
+        const av = createHumanAvatar(
+          data.color ?? 0x3b82f6,
+          data.skin ?? 0xeab991,
+          data.name || 'Friend',
+          data.hair || 'short'
+        );
+        av.group.position.set(data.x, data.y, data.z);
+        scene.add(av.group);
+        entry = {
+          ...av,
+          state: data,
+          targetPos: new THREE.Vector3(data.x, data.y, data.z),
+          rotY: data.rotY || 0
+        };
+        remotePlayers.set(data.id, entry);
+        renderServerCounts();
+      } else {
+        if (data.name && data.name !== entry.currentName) entry.setLabel(data.name);
+        entry.setAppearance(data.color, data.skin, data.hair);
+      }
+      entry.state = data;
+      entry.targetPos.set(data.x, data.y, data.z);
+      entry.rotY = data.rotY || 0;
+    }
+
+    function removeRemotePlayer(id) {
+      const entry = remotePlayers.get(id);
+      if (entry) {
+        addChatMessage('', `${entry.currentName} left Server ${currentServer}.`, null, true);
+        scene.remove(entry.group);
+        remotePlayers.delete(id);
+        renderServerCounts();
+      }
+    }
+
+    const crystalCoords = [
+      [0, 2.2, -9], [-9, 2.2, 0], [9, 2.2, 0], [-6, 2.2, -7], [7, 2.2, 6]
+    ];
+    const crystalMeshes = crystalCoords.map(([x, y, z]) => {
+      const m = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.55, 0),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, roughness: 0.15 })
+      );
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      scene.add(m);
+      return m;
+    });
+
+    const collectedSet = new Set();
+    function applyCollectedSet() {
+      crystalMeshes.forEach((m, idx) => { m.visible = !collectedSet.has(idx); });
+      document.getElementById('score').textContent = String(collectedSet.size);
+      const done = collectedSet.size === crystalMeshes.length;
+      beacon.material.emissive.setHex(done ? 0x10b981 : 0x000000);
+      document.getElementById('banner').style.display = done ? 'block' : 'none';
+    }
+
+    // Strict 5-Server PeerJS Connection + Live Server Count Probing
+    let peer = null;
+    let isHost = false;
+    let hostConn = null;
+    const clientConns = new Map();
+    const knownPeerIds = new Set();
+    const activeCalls = new Map();
+    let localStream = null;
+    let myId = Math.random().toString(36).slice(2, 9);
+    let currentServer = '1';
+    let sessionToken = 0;
+
+    function getHostPeerId(srv) {
+      const safeSrv = ALLOWED_SERVERS.includes(String(srv)) ? String(srv) : '1';
+      return `tiny-island-only5-srv-${safeSrv}`;
+    }
+
+    function myState() {
+      return {
+        id: myId,
+        peerId: peer ? peer.id : null,
+        name: getMyName(),
+        color: getMyShirtNum(),
+        skin: getMySkinNum(),
+        hair: hairSelect.value,
+        x: player.position.x,
+        y: player.position.y,
+        z: player.position.z,
+        rotY: localAvatar.rig.rotation.y
+      };
+    }
+
+    function broadcastFromHost(msg, exceptPeerId = null) {
+      for (const [pid, conn] of clientConns) {
+        if (pid !== exceptPeerId && conn.open) {
+          conn.send(msg);
+        }
+      }
+    }
+
+    function sendNet(msg) {
+      if (isHost) {
+        broadcastFromHost(msg);
+      } else if (hostConn && hostConn.open) {
+        hostConn.send(msg);
+      }
+    }
+
+    function attachRemoteAudio(call) {
+      if (activeCalls.has(call.peer)) return;
+      activeCalls.set(call.peer, call);
+      call.on('stream', (remoteStream) => {
+        let audio = document.getElementById('audio-' + call.peer);
+        if (!audio) {
+          audio = document.createElement('audio');
+          audio.id = 'audio-' + call.peer;
+          audio.autoplay = true;
+          document.getElementById('audioContainer').appendChild(audio);
+        }
+        audio.srcObject = remoteStream;
+      });
+      call.on('close', () => {
+        activeCalls.delete(call.peer);
+        document.getElementById('audio-' + call.peer)?.remove();
+      });
+    }
+
+    function callPeerIfVoiceReady(targetPeerId) {
+      if (!peer || !localStream || !targetPeerId || targetPeerId === peer.id) return;
+      if (activeCalls.has(targetPeerId)) return;
+      const call = peer.call(targetPeerId, localStream);
+      if (call) attachRemoteAudio(call);
+    }
+
+    document.getElementById('micBtn').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const btn = document.getElementById('micBtn');
+      if (!localStream) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          btn.textContent = 'Mic: On';
+          btn.classList.add('voice-on');
+          addChatMessage('', 'Microphone enabled for voice chat.', null, true);
+          for (const pid of knownPeerIds) callPeerIfVoiceReady(pid);
+        } catch {
+          addChatMessage('', 'Could not access microphone.', null, true);
+        }
+      } else {
+        localStream.getTracks().forEach((t) => t.stop());
+        localStream = null;
+        for (const [, c] of activeCalls) c.close();
+        activeCalls.clear();
+        btn.textContent = 'Mic: Off';
+        btn.classList.remove('voice-on');
+        addChatMessage('', 'Microphone muted.', null, true);
+      }
+    });
+
+    function teardownPeer() {
+      if (peer) {
+        try { peer.destroy(); } catch {}
+        peer = null;
+      }
+      isHost = false;
+      hostConn = null;
+      clientConns.clear();
+      knownPeerIds.clear();
+      activeCalls.clear();
+      document.getElementById('audioContainer').innerHTML = '';
+      clearRemotePlayers();
+      collectedSet.clear();
+      applyCollectedSet();
+    }
+
+    function handleIncomingData(data, senderConn = null) {
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'pingCount') {
+        if (isHost && senderConn && senderConn.open) {
+          senderConn.send({
+            type: 'pongCount',
+            server: currentServer,
+            count: remotePlayers.size + 1
+          });
+          setTimeout(() => { try { senderConn.close(); } catch {} }, 150);
+        }
+        return;
+      }
+      if (data.type === 'move') {
+        if (senderConn) senderConn.playerId = data.player.id;
+        if (data.player.peerId) {
+          knownPeerIds.add(data.player.peerId);
+          callPeerIfVoiceReady(data.player.peerId);
+        }
+        upsertRemotePlayer(data.player);
+        if (isHost && senderConn) broadcastFromHost(data, senderConn.peer);
+      } else if (data.type === 'chat') {
+        addChatMessage(data.name, data.text, data.color);
+        const rp = remotePlayers.get(data.id);
+        if (rp) rp.showSpeech(data.text);
+        if (isHost && senderConn) broadcastFromHost(data, senderConn.peer);
+      } else if (data.type === 'collect') {
+        collectedSet.add(data.index);
+        applyCollectedSet();
+        if (isHost && senderConn) broadcastFromHost(data, senderConn.peer);
+      } else if (data.type === 'resetCrystals') {
+        collectedSet.clear();
+        applyCollectedSet();
+        if (isHost && senderConn) broadcastFromHost(data, senderConn.peer);
+      } else if (data.type === 'init') {
+        clearRemotePlayers();
+        (data.players || []).forEach((p) => {
+          if (p.peerId) knownPeerIds.add(p.peerId);
+          upsertRemotePlayer(p);
+        });
+        collectedSet.clear();
+        (data.collected || []).forEach((i) => collectedSet.add(i));
+        applyCollectedSet();
+      } else if (data.type === 'leave') {
+        removeRemotePlayer(data.id);
+      }
+    }
+
+    // Probe the other 4 servers periodically so all 5 buttons display live player counts
+    function probeOtherServers() {
+      if (!peer || peer.destroyed || !peer.open) return;
+      for (const srv of ALLOWED_SERVERS) {
+        if (srv === currentServer) continue;
+        const targetHostId = getHostPeerId(srv);
+        const probeConn = peer.connect(targetHostId, { reliable: true });
+        let settled = false;
+        const failTimer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            serverCounts[srv] = 0;
+            renderServerCounts();
+            try { probeConn.close(); } catch {}
+          }
+        }, 1600);
+
+        probeConn.on('open', () => {
+          probeConn.send({ type: 'pingCount' });
+        });
+        probeConn.on('data', (res) => {
+          if (res && res.type === 'pongCount' && !settled) {
+            settled = true;
+            clearTimeout(failTimer);
+            serverCounts[srv] = Number(res.count) || 1;
+            renderServerCounts();
+            try { probeConn.close(); } catch {}
+          }
+        });
+        probeConn.on('error', () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(failTimer);
+            serverCounts[srv] = 0;
+            renderServerCounts();
+          }
+        });
+      }
+    }
+
+    setInterval(probeOtherServers, 5000);
+
+    function joinServer(srv) {
+      if (!ALLOWED_SERVERS.includes(String(srv))) return;
+      currentServer = String(srv);
+      teardownPeer();
+      const token = ++sessionToken;
+      const hostId = getHostPeerId(currentServer);
+      document.getElementById('status').textContent = 'Connecting...';
+
+      const hostCandidate = new Peer(hostId);
+
+      hostCandidate.on('open', () => {
+        if (token !== sessionToken) { hostCandidate.destroy(); return; }
+        peer = hostCandidate;
+        isHost = true;
+        document.getElementById('status').textContent = `Server ${currentServer}`;
+        addChatMessage('', `Joined Server ${currentServer}.`, null, true);
+        renderServerCounts();
+        setTimeout(probeOtherServers, 400);
+
+        peer.on('call', (call) => {
+          call.answer(localStream || undefined);
+          attachRemoteAudio(call);
+        });
+
+        peer.on('connection', (conn) => {
+          conn.on('open', () => {
+            clientConns.set(conn.peer, conn);
+            knownPeerIds.add(conn.peer);
+            const allPlayers = [myState()];
+            for (const [, p] of remotePlayers) allPlayers.push(p.state);
+            conn.send({
+              type: 'init',
+              players: allPlayers,
+              collected: Array.from(collectedSet)
+            });
+          });
+          conn.on('data', (data) => handleIncomingData(data, conn));
+          conn.on('close', () => {
+            clientConns.delete(conn.peer);
+            knownPeerIds.delete(conn.peer);
+            if (conn.playerId) {
+              removeRemotePlayer(conn.playerId);
+              broadcastFromHost({ type: 'leave', id: conn.playerId });
+            }
+          });
+        });
+      });
+
+      hostCandidate.on('error', (err) => {
+        if (token !== sessionToken) return;
+        if (err.type === 'unavailable-id') {
+          hostCandidate.destroy();
+          const clientPeer = new Peer();
+          peer = clientPeer;
+          clientPeer.on('open', () => {
+            if (token !== sessionToken) { clientPeer.destroy(); return; }
+            clientPeer.on('call', (call) => {
+              call.answer(localStream || undefined);
+              attachRemoteAudio(call);
+            });
+            const conn = clientPeer.connect(hostId, { reliable: true });
+            hostConn = conn;
+            knownPeerIds.add(hostId);
+            conn.on('open', () => {
+              document.getElementById('status').textContent = `Server ${currentServer}`;
+              addChatMessage('', `Connected to Server ${currentServer}.`, null, true);
+              conn.send({ type: 'move', player: myState() });
+              callPeerIfVoiceReady(hostId);
+              renderServerCounts();
+              setTimeout(probeOtherServers, 400);
+            });
+            conn.on('data', (data) => handleIncomingData(data, null));
+            conn.on('close', () => {
+              if (token !== sessionToken) return;
+              setTimeout(() => { if (token === sessionToken) joinServer(currentServer); }, 400);
+            });
+          });
+        } else {
+          document.getElementById('status').textContent = `Net error: ${err.type}`;
+        }
+      });
+    }
+
+    joinServer('1');
+
+    document.querySelectorAll('.srv-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const selected = btn.dataset.srv;
+        if (!ALLOWED_SERVERS.includes(selected)) return;
+        document.querySelectorAll('.srv-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        joinServer(selected);
+      });
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      chatInput.value = '';
+      chatInput.blur();
+      if (!text) return;
+      const msg = {
+        type: 'chat',
+        id: myId,
+        name: getMyName(),
+        color: getMyShirtNum(),
+        text
+      };
+      addChatMessage(msg.name, msg.text, msg.color);
+      localAvatar.showSpeech(msg.text);
+      sendNet(msg);
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      collectedSet.clear();
+      applyCollectedSet();
+      sendNet({ type: 'resetCrystals' });
+    });
+
+    // Camera & Controls
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 250);
+    let isFirstPerson = false;
+    let yaw = 0;
+    let pitch = 0.25;
+    const keys = {};
+
+    window.addEventListener('keydown', (e) => {
+      const isTyping = document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
+      if (e.code === 'Enter' && !isTyping) {
+        e.preventDefault();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+        chatInput.focus();
+        return;
+      }
+      if (isTyping) return;
+      keys[e.code] = true;
+      if (e.code === 'KeyV') {
+        isFirstPerson = !isFirstPerson;
+        localAvatar.rig.visible = !isFirstPerson;
+        localAvatar.label.visible = false;
+        document.getElementById('camMode').textContent = isFirstPerson ? '1st' : '3rd';
+      }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    renderer.domElement.addEventListener('click', () => {
+      if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) {
+        document.activeElement.blur();
+      }
+      renderer.domElement.requestPointerLock?.();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== renderer.domElement) return;
+      yaw -= e.movementX * 0.0025;
+      pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0025, -1.1, 1.1);
+    });
+
+    let velY = 0;
+    let grounded = true;
+    let lastNetSend = 0;
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      const move = new THREE.Vector3();
+      if (keys['KeyW']) move.add(forward);
+      if (keys['KeyS']) move.sub(forward);
+      if (keys['KeyD']) move.add(right);
+      if (keys['KeyA']) move.sub(right);
+
+      let moveSpeed = 0;
+      if (move.lengthSq() > 0) {
+        moveSpeed = 6.5;
+        move.normalize().multiplyScalar(moveSpeed * dt);
+        player.position.add(move);
+        localAvatar.rig.rotation.y = Math.atan2(move.x, move.z);
+      }
+
+      const radial = Math.hypot(player.position.x, player.position.z);
+      const maxR = islandRadius - 1.0;
+      if (radial > maxR) {
+        player.position.x = (player.position.x / radial) * maxR;
+        player.position.z = (player.position.z / radial) * maxR;
+      }
+
+      if (keys['Space'] && grounded) {
+        velY = 6.2;
+        grounded = false;
+      }
+      velY -= 16 * dt;
+      player.position.y += velY * dt;
+      if (player.position.y <= 1.2) {
+        player.position.y = 1.2;
+        velY = 0;
+        grounded = true;
+      }
+
+      localAvatar.updateLimbs(dt, moveSpeed, grounded);
+
+      for (const [, p] of remotePlayers) {
+        const prevPos = p.group.position.clone();
+        p.group.position.lerp(p.targetPos, 0.25);
+        const horizDist = Math.hypot(p.group.position.x - prevPos.x, p.group.position.z - prevPos.z);
+        const estSpeed = dt > 0 ? horizDist / dt : 0;
+        const isRemoteGrounded = p.group.position.y <= 1.28;
+        p.rig.rotation.y = p.rotY;
+        p.updateLimbs(dt, estSpeed, isRemoteGrounded);
+      }
+
+      const now = performance.now();
+      if (now - lastNetSend > 50) {
+        lastNetSend = now;
+        sendNet({ type: 'move', player: myState() });
+      }
+
+      const t = clock.elapsedTime;
+      crystalMeshes.forEach((c, idx) => {
+        if (!c.visible) return;
+        c.rotation.y += 2.2 * dt;
+        c.position.y = 2.2 + Math.sin(t * 3 + idx) * 0.25;
+        if (c.position.distanceTo(player.position) < 1.5) {
+          collectedSet.add(idx);
+          applyCollectedSet();
+          sendNet({ type: 'collect', index: idx });
+        }
+      });
+
+      if (isFirstPerson) {
+        camera.position.set(player.position.x, player.position.y + 1.67, player.position.z);
+        camera.lookAt(
+          camera.position.x - Math.sin(yaw) * Math.cos(pitch),
+          camera.position.y + Math.sin(pitch),
+          camera.position.z - Math.cos(yaw) * Math.cos(pitch)
+        );
+      } else {
+        const dist = 6.5;
+        camera.position.set(
+          player.position.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+          player.position.y + 2.2 + Math.sin(pitch) * dist,
+          player.position.z + Math.cos(yaw) * Math.cos(pitch) * dist
+        );
+        camera.lookAt(player.position.x, player.position.y + 1.25, player.position.z);
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
