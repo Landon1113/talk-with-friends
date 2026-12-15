@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CordGame — Global Lobby (text 1–5, DMs & Live Voice)</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body { display: flex; height: 100vh; background: #313338; color: #dbdee1; overflow: hidden; }
+  
+  /* Leftmost Server/DM bar */
+  .nav-rail { width: 72px; background: #1e1f22; display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 10px; }
+  .rail-btn { width: 48px; height: 48px; border-radius: 50%; background: #313338; color: #dbdee1; display: flex; align-items: center; justify-content: center; cursor: pointer; font-weight: bold; transition: 0.2s; border: none; font-size: 16px; }
+  .rail-btn:hover, .rail-btn.active { border-radius: 16px; background: #5865f2; color: white; }
+  .divider { width: 32px; height: 2px; background: #35363c; }
+
+  /* Channel / DM Sidebar */
+  .sidebar { width: 240px; background: #2b2d31; display: flex; flex-direction: column; }
+  .sidebar-header { height: 48px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font-weight: bold; border-bottom: 1px solid #1f2023; color: white; }
+  .list-section { padding: 12px 8px; flex: 1; overflow-y: auto; }
+  .section-title { font-size: 11px; font-weight: bold; color: #949ba4; text-transform: uppercase; padding: 8px 8px 6px; display: flex; justify-content: space-between; align-items: center; }
+  .channel-item { padding: 8px 10px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; color: #949ba4; margin-bottom: 2px; font-size: 14px; }
+  .channel-item:hover { background: #35373c; color: #dbdee1; }
+  .channel-item.active { background: #404249; color: white; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #23a55a; display: inline-block; margin-right: 6px; }
+  .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: #da373c; display: inline-block; }
+
+  /* User Profile Footer */
+  .user-panel { background: #1e1f22; padding: 10px; display: flex; align-items: center; justify-content: space-between; }
+  .user-info { font-size: 13px; font-weight: bold; color: white; }
+  .user-tag { font-size: 11px; color: #23a55a; }
+
+  /* Main Chat Area */
+  .main { flex: 1; display: flex; flex-direction: column; background: #313338; }
+  .chat-header { height: 48px; padding: 0 16px; border-bottom: 1px solid #26272b; display: flex; align-items: center; justify-content: space-between; }
+  .chat-title { font-weight: bold; color: white; display: flex; align-items: center; gap: 8px; }
+  .call-btn { background: #23a55a; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+  .call-btn:hover { background: #1e8e4c; }
+  .call-btn.hangup { background: #da373c; }
+
+  /* Active Call Banner */
+  .call-banner { background: #1e1f22; padding: 14px; border-bottom: 1px solid #26272b; display: none; flex-direction: column; align-items: center; gap: 8px; }
+  .call-banner.active { display: flex; }
+  .call-avatars { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .avatar-box { padding: 8px 14px; border-radius: 20px; background: #5865f2; font-weight: bold; color: white; border: 2px solid #23a55a; font-size: 13px; }
+  .call-status { font-size: 12px; color: #b5bac1; }
+
+  /* Messages */
+  .messages { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .msg-header { display: flex; align-items: baseline; gap: 8px; }
+  .msg-author { font-weight: bold; color: white; font-size: 14px; }
+  .msg-time { font-size: 11px; color: #949ba4; }
+  .msg-text { font-size: 14px; line-height: 1.4; margin-top: 2px; word-break: break-word; }
+  .system-msg { color: #23a55a; font-size: 12px; font-style: italic; }
+
+  /* Input Bar */
+  .input-area { padding: 16px; }
+  .input-box { width: 100%; background: #383a40; border: none; padding: 12px 16px; border-radius: 8px; color: white; font-size: 14px; outline: none; }
+
+  /* Right Member List */
+  .members { width: 210px; background: #2b2d31; padding: 16px 12px; display: flex; flex-direction: column; overflow-y: auto; }
+  .member-item { display: flex; align-items: center; padding: 6px 8px; border-radius: 4px; cursor: pointer; color: #dbdee1; font-size: 14px; }
+  .member-item:hover { background: #35373c; color: white; }
+
+  /* Login Overlay */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .modal { background: #313338; padding: 24px; border-radius: 8px; width: 340px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
+  .modal h2 { color: white; font-size: 18px; }
+  .modal p { font-size: 13px; color: #b5bac1; line-height: 1.4; }
+  .modal input { background: #1e1f22; border: 1px solid #26272b; padding: 10px; border-radius: 4px; color: white; outline: none; font-size: 14px; }
+  .modal button { background: #5865f2; color: white; border: none; padding: 10px; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 14px; }
+  .modal button:hover { background: #4752c4; }
+</style>
+</head>
+<body>
+
+  <!-- Login Modal (No Server Code!) -->
+  <div class="overlay" id="login-overlay">
+    <div class="modal">
+      <h2>Join Online Lobby</h2>
+      <p>Pick a display name to jump right in. Everyone online shares rooms <strong>text 1–5</strong> automatically, or you can click anyone to DM and voice call.</p>
+      <input type="text" id="username-input" placeholder="Your Display Name..." maxlength="18" autocomplete="off">
+      <button id="start-btn">Join Everyone Online</button>
+    </div>
+  </div>
+
+  <!-- Navigation Rail -->
+  <div class="nav-rail">
+    <button class="rail-btn active" id="btn-server" title="Global Server (text 1–5)">🌐</button>
+    <div class="divider"></div>
+    <button class="rail-btn" id="btn-dms" title="Direct Messages">💬</button>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-header" id="sidebar-title">Global Server</div>
+    <div class="list-section" id="channel-list"></div>
+
+    <div class="user-panel">
+      <div>
+        <div class="user-info" id="display-name">Player</div>
+        <div class="user-tag" id="net-status">Connecting...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Chat & Call Area -->
+  <div class="main">
+    <div class="chat-header">
+      <div class="chat-title" id="chat-title"># text 1</div>
+      <div style="display:flex; gap:8px;">
+        <button class="call-btn" id="call-btn">📞 Voice Call</button>
+      </div>
+    </div>
+
+    <div class="call-banner" id="call-banner">
+      <div class="call-avatars" id="call-avatars"></div>
+      <div class="call-status" id="call-status">Live Voice Active</div>
+    </div>
+
+    <div class="messages" id="messages"></div>
+
+    <div class="input-area">
+      <input type="text" class="input-box" id="msg-input" placeholder="Message #text 1..." autocomplete="off">
+    </div>
+  </div>
+
+  <!-- Right Sidebar (Everyone Online) -->
+  <div class="members">
+    <div class="section-title">Online Now (<span id="online-count">1</span>)</div>
+    <div id="member-list"></div>
+  </div>
+
+  <div id="audio-container" style="display:none;"></div>
+
+<script>
+  const LOBBY_PREFIX = 'cordgame-global-lobby-v1-slot-';
+  const MAX_SLOTS = 20;
+
+  const rooms = [
+    { id: 'text-1', name: 'text 1' },
+    { id: 'text-2', name: 'text 2' },
+    { id: 'text-3', name: 'text 3' },
+    { id: 'text-4', name: 'text 4' },
+    { id: 'text-5', name: 'text 5' }
+  ];
+
+  const chatHistory = {
+    'text-1': [{ system: true, text: 'Welcome to text 1! Everyone who opens this file automatically appears here.' }],
+    'text-2': [{ system: true, text: 'Welcome to text 2.' }],
+    'text-3': [{ system: true, text: 'Welcome to text 3.' }],
+    'text-4': [{ system: true, text: 'Welcome to text 4.' }],
+    'text-5': [{ system: true, text: 'Welcome to text 5.' }]
+  };
+
+  let myName = 'Player';
+  let myPeerId = '';
+  let peer = null;
+  let connections = {}; // peerId -> { conn, name, unread }
+  let activeCalls = {}; // peerId -> MediaConnection
+  let localStream = null;
+  let viewMode = 'server'; // 'server' or 'dms'
+  let activeId = 'text-1';
+  let inCall = false;
+
+  function addMessage(channelId, msgObj) {
+    if (!chatHistory[channelId]) chatHistory[channelId] = [];
+    chatHistory[channelId].push(msgObj);
+    if (activeId === channelId) {
+      renderMessages();
+    } else if (connections[channelId]) {
+      connections[channelId].unread = true;
+      renderSidebar();
+      renderMembers();
+    }
+  }
+
+  function broadcast(packet, excludePeerId = null) {
+    Object.entries(connections).forEach(([pid, item]) => {
+      if (pid !== excludePeerId && item.conn && item.conn.open) {
+        item.conn.send(packet);
+      }
+    });
+  }
+
+  function setupConnection(conn) {
+    if (!conn || conn.peer === myPeerId) return;
+
+    conn.on('open', () => {
+      const existing = connections[conn.peer] || {};
+      connections[conn.peer] = { conn, name: existing.name || 'Friend', unread: existing.unread || false };
+      if (!chatHistory[conn.peer]) {
+        chatHistory[conn.peer] = [{ system: true, text: 'Direct Message channel ready.' }];
+      }
+      conn.send({ type: 'hello', name: myName, peers: Object.keys(connections) });
+      renderMembers();
+      renderSidebar();
+    });
+
+    conn.on('data', (data) => {
+      if (data.type === 'hello') {
+        const wasNew = !connections[conn.peer]?.announced;
+        connections[conn.peer] = {
+          conn,
+          name: data.name,
+          unread: connections[conn.peer]?.unread || false,
+          announced: true
+        };
+        if (wasNew) {
+          addMessage('text-1', { system: true, text: `🟢 ${data.name} came online!` });
+        }
+        (data.peers || []).forEach(otherId => {
+          if (otherId !== myPeerId && !connections[otherId]) {
+            const c = peer.connect(otherId);
+            setupConnection(c);
+          }
+        });
+        renderMembers();
+        renderSidebar();
+      } else if (data.type === 'room-msg') {
+        addMessage(data.roomId, { author: data.author, time: data.time, text: data.text });
+      } else if (data.type === 'dm-msg') {
+        addMessage(conn.peer, { author: data.author, time: data.time, text: data.text });
+      }
+    });
+
+    conn.on('close', () => {
+      const leftName = connections[conn.peer]?.name || 'Someone';
+      delete connections[conn.peer];
+      addMessage('text-1', { system: true, text: `🔴 ${leftName} went offline.` });
+      renderMembers();
+      renderSidebar();
+    });
+  }
+
+  function claimSlotAndJoin(slotIndex = 0) {
+    if (slotIndex >= MAX_SLOTS) {
+      // Fallback to random ID if all 20 lobby slots are taken
+      peer = new Peer();
+      bindPeerEvents(false);
+      return;
+    }
+
+    const candidateId = LOBBY_PREFIX + slotIndex;
+    const testPeer = new Peer(candidateId);
+
+    testPeer.on('open', (id) => {
+      peer = testPeer;
+      myPeerId = id;
+      bindPeerEvents(true);
+      discoverLobbyPeers();
+    });
+
+    testPeer.on('error', (err) => {
+      if (err.type === 'unavailable-id') {
+        testPeer.destroy();
+        claimSlotAndJoin(slotIndex + 1);
+      } else {
+        document.getElementById('net-status').textContent = 'Retrying...';
+      }
+    });
+  }
+
+  function discoverLobbyPeers() {
+    for (let i = 0; i < MAX_SLOTS; i++) {
+      const targetId = LOBBY_PREFIX + i;
+      if (targetId !== myPeerId && !connections[targetId]) {
+        const conn = peer.connect(targetId);
+        setupConnection(conn);
+      }
+    }
+  }
+
+  function bindPeerEvents(claimedSlot) {
+    if (!claimedSlot) {
+      peer.on('open', (id) => {
+        myPeerId = id;
+        document.getElementById('net-status').textContent = '● Online';
+        discoverLobbyPeers();
+      });
+    } else {
+      document.getElementById('net-status').textContent = '● Online';
+    }
+
+    peer.on('connection', (conn) => {
+      setupConnection(conn);
+    });
+
+    peer.on('call', async (call) => {
+      try {
+        if (!localStream) {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
+        call.answer(localStream);
+        handleStream(call);
+        inCall = true;
+        updateCallUI();
+        const callerName = connections[call.peer]?.name || 'Friend';
+        addMessage(activeId, { system: true, text: `📞 ${callerName} joined the voice call.` });
+      } catch (err) {
+        alert('Microphone access denied. Please allow mic permissions to answer voice calls.');
+      }
+    });
+  }
+
+  function handleStream(call) {
+    activeCalls[call.peer] = call;
+    call.on('stream', (remoteStream) => {
+      let audio = document.getElementById('audio-' + call.peer);
+      if (!audio) {
+        audio = document.createElement('audio');
+        audio.id = 'audio-' + call.peer;
+        audio.autoplay = true;
+        document.getElementById('audio-container').appendChild(audio);
+      }
+      audio.srcObject = remoteStream;
+      updateCallUI();
+    });
+    call.on('close', () => {
+      delete activeCalls[call.peer];
+      const audio = document.getElementById('audio-' + call.peer);
+      if (audio) audio.remove();
+      if (Object.keys(activeCalls).length === 0) endCall();
+      else updateCallUI();
+    });
+  }
+
+  async function toggleCall() {
+    if (inCall) {
+      endCall();
+      return;
+    }
+    const targetIds = viewMode === 'dms' ? [activeId] : Object.keys(connections);
+    if (targetIds.length === 0) {
+      alert('Nobody else is online right now! Open this file in another tab or send it to a friend to test calling.');
+      return;
+    }
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      inCall = true;
+      updateCallUI();
+      addMessage(activeId, { system: true, text: '📞 Voice call started...' });
+
+      targetIds.forEach(pid => {
+        if (connections[pid]) {
+          const call = peer.call(pid, localStream);
+          handleStream(call);
+        }
+      });
+    } catch (err) {
+      alert('Please allow microphone access in your browser to start a voice call.');
+    }
+  }
+
+  function endCall() {
+    inCall = false;
+    Object.values(activeCalls).forEach(c => c.close());
+    activeCalls = {};
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+    }
+    document.getElementById('audio-container').innerHTML = '';
+    updateCallUI();
+    addMessage(activeId, { system: true, text: '📴 Voice call ended.' });
+  }
+
+  function updateCallUI() {
+    const btn = document.getElementById('call-btn');
+    const banner = document.getElementById('call-banner');
+    const avatars = document.getElementById('call-avatars');
+
+    if (inCall) {
+      btn.textContent = '📴 Hang Up';
+      btn.classList.add('hangup');
+      banner.classList.add('active');
+      const names = [myName + ' (You)', ...Object.keys(activeCalls).map(pid => connections[pid]?.name || 'Friend')];
+      avatars.innerHTML = names.map(n => `<div class="avatar-box">🎙️ ${n}</div>`).join('');
+    } else {
+      btn.textContent = viewMode === 'dms' ? '📞 Call Friend' : '📞 Call Everyone';
+      btn.classList.remove('hangup');
+      banner.classList.remove('active');
+    }
+  }
+
+  function renderSidebar() {
+    const list = document.getElementById('channel-list');
+    const title = document.getElementById('sidebar-title');
+    list.innerHTML = '';
+
+    if (viewMode === 'server') {
+      title.textContent = 'Global Server';
+      list.innerHTML = `<div class="section-title">Text & Voice Channels</div>`;
+      rooms.forEach(r => {
+        const div = document.createElement('div');
+        div.className = `channel-item ${activeId === r.id ? 'active' : ''}`;
+        div.innerHTML = `<span># ${r.name}</span><span>🔊</span>`;
+        div.onclick = () => switchChat(r.id);
+        list.appendChild(div);
+      });
+    } else {
+      title.textContent = 'Direct Messages';
+      list.innerHTML = `<div class="section-title">People Online</div>`;
+      const friendIds = Object.keys(connections);
+      if (friendIds.length === 0) {
+        list.innerHTML += `<div style="padding:8px; font-size:12px; color:#949ba4;">No one else is online yet.</div>`;
+      }
+      friendIds.forEach(pid => {
+        const f = connections[pid];
+        const div = document.createElement('div');
+        div.className = `channel-item ${activeId === pid ? 'active' : ''}`;
+        div.innerHTML = `<span><span class="status-dot"></span>${f.name}</span>${f.unread ? '<span class="unread-dot"></span>' : ''}`;
+        div.onclick = () => switchChat(pid);
+        list.appendChild(div);
+      });
+    }
+  }
+
+  function renderMembers() {
+    const mList = document.getElementById('member-list');
+    const friendIds = Object.keys(connections);
+    document.getElementById('online-count').textContent = friendIds.length + 1;
+
+    mList.innerHTML = `<div class="member-item"><span class="status-dot"></span> ${myName} (You)</div>`;
+    friendIds.forEach(pid => {
+      const f = connections[pid];
+      const div = document.createElement('div');
+      div.className = 'member-item';
+      div.innerHTML = `<span class="status-dot"></span> ${f.name} ${f.unread ? '<span class="unread-dot" style="margin-left:6px;"></span>' : ''} <small style="margin-left:auto;font-size:11px;color:#949ba4;">DM</small>`;
+      div.onclick = () => {
+        viewMode = 'dms';
+        document.getElementById('btn-dms').classList.add('active');
+        document.getElementById('btn-server').classList.remove('active');
+        switchChat(pid);
+      };
+      mList.appendChild(div);
+    });
+  }
+
+  function switchChat(id) {
+    activeId = id;
+    if (connections[id]) connections[id].unread = false;
+    renderSidebar();
+    renderMembers();
+    updateCallUI();
+
+    const room = rooms.find(r => r.id === id);
+    const friend = connections[id];
+    const label = room ? `# ${room.name}` : `@ ${friend ? friend.name : 'Direct Message'}`;
+    document.getElementById('chat-title').textContent = label;
+    document.getElementById('msg-input').placeholder = `Message ${label}...`;
+    renderMessages();
+  }
+
+  function renderMessages() {
+    const container = document.getElementById('messages');
+    container.innerHTML = '';
+    (chatHistory[activeId] || []).forEach(m => {
+      const div = document.createElement('div');
+      if (m.system) {
+        div.innerHTML = `<div class="system-msg">${m.text}</div>`;
+      } else {
+        div.innerHTML = `<div class="msg-header"><span class="msg-author">${m.author}</span><span class="msg-time">${m.time}</span></div><div class="msg-text">${m.text}</div>`;
+      }
+      container.appendChild(div);
+    });
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function sendMessage(text) {
+    if (!text.trim()) return;
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    addMessage(activeId, { author: myName, time: now, text });
+
+    if (viewMode === 'server') {
+      broadcast({ type: 'room-msg', roomId: activeId, author: myName, time: now, text });
+    } else if (connections[activeId]) {
+      connections[activeId].conn.send({ type: 'dm-msg', author: myName, time: now, text });
+    }
+  }
+
+  function startApp() {
+    const input = document.getElementById('username-input').value;
+    myName = input.trim() || 'Player-' + Math.floor(Math.random() * 900 + 100);
+    document.getElementById('display-name').textContent = myName;
+    document.getElementById('login-overlay').style.display = 'none';
+    renderSidebar();
+    renderMembers();
+    renderMessages();
+    claimSlotAndJoin(0);
+  }
+
+  document.getElementById('start-btn').onclick = startApp;
+  document.getElementById('username-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') startApp();
+  });
+
+  document.getElementById('msg-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      sendMessage(e.target.value);
+      e.target.value = '';
+    }
+  });
+
+  document.getElementById('call-btn').onclick = toggleCall;
+
+  document.getElementById('btn-server').onclick = () => {
+    viewMode = 'server';
+    document.getElementById('btn-server').classList.add('active');
+    document.getElementById('btn-dms').classList.remove('active');
+    switchChat('text-1');
+  };
+
+  document.getElementById('btn-dms').onclick = () => {
+    viewMode = 'dms';
+    document.getElementById('btn-dms').classList.add('active');
+    document.getElementById('btn-server').classList.remove('active');
+    const firstFriend = Object.keys(connections)[0];
+    if (firstFriend) switchChat(firstFriend);
+    else {
+      renderSidebar();
+      updateCallUI();
+    }
+  };
+</script>
+</body>
+</html>
